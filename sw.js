@@ -1,4 +1,4 @@
-const C = 'boxfit-v1';
+const C = 'boxfit-v2';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', e => {

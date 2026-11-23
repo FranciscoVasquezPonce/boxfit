@@ -47,6 +47,16 @@ nav button.on{color:var(--ac)}nav i{display:block;font-size:20px;font-style:norm
 #p_d{font-size:20px;margin:12px 0;white-space:pre-line;line-height:1.5}
 #player .row{width:100%;max-width:420px}
 details{margin:10px 0}summary{cursor:pointer;color:var(--mut)}
+.glasses{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.glass{width:40px;height:54px;padding:0;background:none;border:2px solid #4aa3ff;border-radius:4px 4px 12px 12px;position:relative;overflow:hidden}
+.glass i{position:absolute;left:0;right:0;bottom:0;height:0;background:#4aa3ff;transition:height .25s}
+.glass.f i{height:100%}
+.days{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:10px 0}
+.dayb{padding:10px 0;background:#26262a;color:var(--tx)}
+.dayb.done{background:#1f6f43}.dayb.cur{background:var(--ac)}.dayb.lock{opacity:.35}
+#player.ready{background:#6b4a0b}#player.reps{background:#3b1c5a}#player.time{background:#0b3d4a}
+#p_next{color:#ddd;margin:6px 0 14px}
+#p_done{width:100%;max-width:420px;margin:10px 0;font-size:20px;padding:16px;background:#2ecc71;color:#06220f}
 </style>
 </head>
 <body>
@@ -69,6 +79,8 @@ details{margin:10px 0}summary{cursor:pointer;color:var(--mut)}
   <div id="p_t">0:00</div>
   <div id="p_h"></div>
   <div id="p_d"></div>
+  <div id="p_next"></div>
+  <button id="p_done" data-act="pdone" style="display:none">✓ Listo</button>
   <label style="color:#fff"><input type="checkbox" id="p_v" style="width:auto;margin:0 6px 0 0"> Voz</label>
   <div class="row">
     <button class="ghost" data-act="ppause" id="p_pause">⏸ Pausa</button>
@@ -93,6 +105,7 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 let log=LS('bf_log',[]), customFoods=LS('bf_foods',[]), routines=LS('bf_routines',[]);
 let prof=LS('bf_prof',{goal:2200,sex:'m',act:1.55,obj:'0',voice:true});
 let day=todayKey();
+let water=LS('bf_water',{}), ch=LS('bf_challenge',null);
 const MEALS=['Desayuno','Almuerzo','Once','Cena','Snack'];
 const defMeal=()=>{const h=new Date().getHours();return h<11?'Desayuno':h<16?'Almuerzo':h<19?'Once':h<23?'Cena':'Snack'};
 
@@ -135,7 +148,7 @@ function renderToday(){
   <div class="card"><div class="big">${r(T.k)} <small>/ ${goal} kcal</small></div>
   <div class="bar"><i style="width:${pct}%"></i></div>
   <div class="mut">${T.k<=goal?'Te quedan '+r(goal-T.k)+' kcal':'Te pasaste por '+r(T.k-goal)+' kcal'}</div>
-  <div class="macros"><span>🥩 P ${r(T.p)} g</span><span>🍚 C ${r(T.c)} g</span><span>🥑 G ${r(T.f)} g</span></div></div>`;
+  <div class="macros"><span>🥩 P ${r(T.p)} g</span><span>🍚 C ${r(T.c)} g</span><span>🥑 G ${r(T.f)} g</span></div></div>${waterCard()}`;
   for(const m of MEALS){
     const l=es.filter(x=>x.meal===m); if(!l.length)continue;
     h+=`<h4>${m} · ${r(l.reduce((a,x)=>a+x.kcal,0))} kcal</h4>`+l.map(x=>`<div class="item"><div><b>${esc(x.name)}</b><div class="mut">${x.grams} g · P${r(x.p)} C${r(x.c)} G${r(x.f)}</div></div><div>${r(x.kcal)} kcal <button class="x" data-act="delentry" data-id="${x.id}">✕</button></div></div>`).join('');
@@ -143,6 +156,22 @@ function renderToday(){
   if(!es.length)h+='<p class="mut center">Aún no registras comidas este día.<br>Ve a ➕ Agregar.</p>';
   $('#v-today').innerHTML=h;
 }
+
+/* ---------- AGUA ---------- */
+const waterGoal=()=>{
+  const w=+prof.w,a=+prof.act;
+  const ml=w?w*35+(a>=1.725?700:a>=1.55?500:350):2500;
+  const m=Math.round(ml/50)*50;
+  return {ml:m,gl:Math.min(16,Math.max(6,Math.ceil(m/250)))};
+};
+function waterCard(){
+  const {ml,gl}=waterGoal(),n=Math.min(water[day]||0,gl);
+  let g='';for(let i=0;i<gl;i++)g+=`<button class="glass${i<n?' f':''}" data-act="glass" data-id="${i}" aria-label="Vaso ${i+1}"><i></i></button>`;
+  const ok=n>=gl,past=day<todayKey();
+  const st=ok?'✅ ¡Meta de agua cumplida!':past?`❌ No cumpliste la meta (${n}/${gl} vasos)`:`Te faltan ${gl-n} vaso${gl-n===1?'':'s'} para tu meta`;
+  return `<div class="card"><b>💧 Agua</b> <span class="mut">· ${n} de ${gl} vasos (${n*250} de ${ml} ml)</span><div class="glasses">${g}</div><div class="mut">${st}</div>${prof.w?'':'<div class="mut">Completa tu peso en ⚙️ Perfil para ajustar la meta (ahora usa 2,5 L).</div>'}</div>`;
+}
+function updWater(){const el=$('#wg');if(el){const w=waterGoal();el.textContent=`${(w.ml/1000).toFixed(2).replace('.',',')} L · ${w.gl} vasos de 250 ml`}}
 
 /* ---------- AGREGAR ---------- */
 function renderAdd(){
@@ -266,48 +295,159 @@ function gen(level,focus,min){
   ph.push({t:'cool',s:180,title:'Enfriamiento',d:'Estira hombros, pecho, cuello y piernas'});
   return {id:uid(),name:`${cfg.l} · ${LVL[level]} · ${min} min`,phases:ph};
 }
-const totalSecs=rt=>rt.phases.reduce((a,p)=>a+p.s,0);
+const totalSecs=rt=>rt.phases.reduce((a,p)=>a+(p.n?Math.round(p.n*2.2):p.s),0);
 function renderRoutines(){
-  $('#v-routines').innerHTML=`<div class="row" style="margin-top:12px"><button data-act="gen">⚡ Generar rutina</button><button class="ghost" data-act="manual">✍️ Crear manual</button></div>
+  $('#v-routines').innerHTML=chCard()+`<div class="row" style="margin-top:12px"><button data-act="gen">⚡ Generar rutina</button><button class="ghost" data-act="manual">✍️ Crear manual</button></div>
   <details><summary>Guía de números del boxeo</summary><div class="card mut">1 jab · 2 cross · 3 gancho adelante · 4 gancho atrás · 5 uppercut adelante · 6 uppercut atrás.<br>Defensa: esquiva, agacha, péndulo, bloqueo.</div></details>
-  <h4>Mis rutinas</h4>`+(routines.map(rt=>`<div class="item"><div><b>${esc(rt.name)}</b><div class="mut">${fmt(totalSecs(rt))} min · ${rt.phases.filter(p=>p.t==='work').length} rounds</div></div><div><button data-act="playr" data-id="${rt.id}">▶</button> <button class="x" data-act="delr" data-id="${rt.id}">✕</button></div></div>`).join('')||'<p class="mut center">Todavía no tienes rutinas guardadas.</p>');
+  <h4>Mis rutinas</h4>`+(routines.map(rt=>`<div class="item"><div><b>${esc(rt.name)}</b><div class="mut">${fmt(totalSecs(rt))} min · ${rt.phases.filter(p=>!['ready','rest','warm','cool'].includes(p.t)).length} ejercicios</div></div><div><button data-act="playr" data-id="${rt.id}">▶</button> <button class="x" data-act="delr" data-id="${rt.id}">✕</button></div></div>`).join('')||'<p class="mut center">Todavía no tienes rutinas guardadas.</p>');
 }
 let pending=null;
 function genModal(){
   openModal(`<h3>Generar rutina</h3>
   <label>Nivel<select id="g_l"><option value="1">Principiante</option><option value="2" selected>Intermedio</option><option value="3">Avanzado</option></select></label>
-  <label>Enfoque<select id="g_f"><option value="saco">Saco</option><option value="tecnica">Técnica</option><option value="cardio">Cardio (intervalos)</option><option value="defensa">Defensa</option></select></label>
+  <label>Tipo de rutina<select id="g_t"><option value="box">🥊 Boxeo</option><option value="cardio">🏃 Cardio (trote y cuerda)</option><option value="fuerza">💪 Fuerza (flexiones, sentadillas…)</option><option value="mixta">🔥 Mixta (boxeo + ejercicios)</option></select></label>
+  <div id="g_fw"><label>Enfoque del boxeo<select id="g_f"><option value="saco">Saco</option><option value="tecnica">Técnica</option><option value="cardio">Cardio (intervalos)</option><option value="defensa">Defensa</option></select></label></div>
   <label>Duración<select id="g_m"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
   <div class="row"><button class="ghost" data-act="closeModal">Cancelar</button><button id="g_ok">Generar</button></div>`);
-  $('#g_ok').onclick=()=>{pending=gen(+$('#g_l').value,$('#g_f').value,+$('#g_m').value);previewModal()};
+  $('#g_t').onchange=()=>{$('#g_fw').style.display=$('#g_t').value==='box'?'':'none'};
+  $('#g_ok').onclick=()=>{pending=genAny(+$('#g_l').value,$('#g_t').value,$('#g_f').value,+$('#g_m').value);previewModal()};
 }
 function previewModal(){
   const rt=pending;
   openModal(`<h3>${esc(rt.name)}</h3><p class="mut">${fmt(totalSecs(rt))} min en total</p>
-  ${rt.phases.filter(p=>p.t==='work').map(p=>`<div class="item"><div><b>${esc(p.title)}</b> · ${fmt(p.s)}<div class="mut" style="white-space:pre-line">${esc(p.d)}</div></div></div>`).join('')}
-  <div class="row"><button class="ghost" data-act="regen">🔄 Otra</button><button class="ghost" data-act="saver">💾 Guardar</button><button data-act="playp">▶ Iniciar</button></div>`);
+  ${rt.phases.filter(p=>p.t!=='rest'&&p.t!=='ready').map(phaseLine).join('')}
+  ${rt.chDay?'<div class="row"><button class="ghost" data-act="closeModal">Cerrar</button><button data-act="playp">▶ Iniciar</button></div>':'<div class="row"><button class="ghost" data-act="regen">🔄 Otra</button><button class="ghost" data-act="saver">💾 Guardar</button><button data-act="playp">▶ Iniciar</button></div>'}`);
 }
 function manualModal(){
   openModal(`<h3>Crear rutina</h3>
   <label>Nombre<input id="u_n" placeholder="Mi rutina de saco"></label>
   <div class="row"><label>Rounds<input id="u_r" type="number" inputmode="numeric" value="6"></label><label>Trabajo (seg)<input id="u_w" type="number" inputmode="numeric" value="180"></label><label>Descanso (seg)<input id="u_d" type="number" inputmode="numeric" value="60"></label></div>
   <div class="row"><label>Calentamiento (min)<input id="u_c" type="number" inputmode="numeric" value="3"></label><label>Enfriamiento (min)<input id="u_e" type="number" inputmode="numeric" value="3"></label></div>
-  <label>Combinaciones (una por línea, ej: 1-2-3)<textarea id="u_x" rows="5" placeholder="1-2&#10;1-2-3-2&#10;1-1-2-esquiva"></textarea></label>
+  <label>Ejercicios antes de los rounds (uno por línea: Trote 10 min · Flexiones x20 · Plancha 45 seg)<textarea id="u_ex" rows="3" placeholder="Trote 10 min&#10;Saltos en cuerda x100&#10;Flexiones x20"></textarea></label>
+  <label>Combinaciones de boxeo (una por línea, ej: 1-2-3)<textarea id="u_x" rows="5" placeholder="1-2&#10;1-2-3-2&#10;1-1-2-esquiva"></textarea></label>
   <div class="row"><button class="ghost" data-act="closeModal">Cancelar</button><button id="u_ok">Guardar</button></div>`);
   $('#u_ok').onclick=()=>{
-    const name=$('#u_n').value.trim()||'Mi rutina',n=Math.max(1,+$('#u_r').value||1),w=Math.max(10,+$('#u_w').value||180),d=Math.max(0,+$('#u_d').value||0);
+    const name=$('#u_n').value.trim()||'Mi rutina',n=Math.max(0,isNaN(+$('#u_r').value)?6:+$('#u_r').value),w=Math.max(10,+$('#u_w').value||180),d=Math.max(0,+$('#u_d').value||0);
     const wm=+$('#u_c').value||0,cm=+$('#u_e').value||0;
     const lines=$('#u_x').value.split('\n').map(s=>s.trim()).filter(Boolean);
     const ph=[];
     if(wm>0)ph.push({t:'warm',s:wm*60,title:'Calentamiento',d:'Soga, trote suave y movilidad'});
+    $('#u_ex').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(l=>{const e=parseEx(l);if(e)ph.push(readyPh(e.title,e.n?'×'+e.n:fmtLong(e.s)),e,restPh(20))});
     for(let i=0;i<n;i++){
       const combos=lines.length?Array.from({length:Math.min(3,lines.length)},(_,k)=>lines[(i*3+k)%lines.length]):[];
       ph.push(lines.length?workPhase(i,n,w,combos,''):{t:'work',s:w,title:`Round ${i+1} de ${n}`,d:'Trabajo libre',say:`Round ${i+1}`});
       if(d>0&&i<n-1)ph.push({t:'rest',s:d,title:'Descanso',d:'Respira y toma agua'});
     }
     if(cm>0)ph.push({t:'cool',s:cm*60,title:'Enfriamiento',d:'Estiramiento suave'});
-    routines.unshift({id:uid(),name,phases:ph});save('bf_routines',routines);closeModal();renderRoutines();
+    if(!ph.length)return;routines.unshift({id:uid(),name,phases:ph});save('bf_routines',routines);closeModal();renderRoutines();
   };
+}
+
+/* ---------- ejercicios, rutinas de fuerza/cardio y reto de 30 días ---------- */
+const EX={
+  flex:{n:'Flexiones de brazo',k:'r',b:10,tip:'Espalda recta; baja el pecho casi al suelo'},
+  sent:{n:'Sentadillas',k:'r',b:20,tip:'Rodillas alineadas con los pies; baja a 90°'},
+  abd:{n:'Abdominales',k:'r',b:20,tip:'Sube controlado, sin tirar del cuello'},
+  fondos:{n:'Fondos de tríceps en silla',k:'r',b:10,tip:'Codos hacia atrás; baja y sube controlado'},
+  zanc:{n:'Zancadas',k:'r',b:12,tip:'Alterna las piernas; rodilla trasera casi al suelo'},
+  burp:{n:'Burpees',k:'r',b:6,tip:'Pecho al suelo y salto explosivo'},
+  soga:{n:'Saltos en cuerda',k:'r',b:60,tip:'Saltos cortos, sobre la punta de los pies'},
+  jj:{n:'Jumping jacks',k:'r',b:30,tip:'Brazos y piernas coordinados'},
+  mc:{n:'Mountain climbers',k:'r',b:30,tip:'Cadera baja, rodillas al pecho rápido'},
+  ss:{n:'Saltos de sentadilla',k:'r',b:12,tip:'Aterriza suave y baja de nuevo'},
+  plank:{n:'Plancha',k:'t',b:20,tip:'Cuerpo en línea recta, abdomen firme'},
+  pared:{n:'Sentadilla en la pared',k:'t',b:25,tip:'Espalda pegada, muslos paralelos al suelo'}
+};
+const fmtLong=s=>s>=60?Math.round(s/60)+' min':s+' seg';
+const restPh=s=>({t:'rest',s,title:'Descanso',d:'Respira y toma agua'});
+const readyPh=(name,txt)=>({t:'ready',s:5,title:'Prepárate',d:'Siguiente: '+name+(txt?' · '+txt:''),say:'Prepárate. '+name});
+const amt=(key,L,g)=>{const e=EX[key],v=e.b*L*(g||1);return e.k==='r'?(v>=30?Math.round(v/5)*5:Math.max(3,Math.round(v))):(Math.round(v/5)*5||5)};
+const exPh=(key,a,sfx)=>{
+  const e=EX[key];
+  const p=e.k==='r'
+    ?{t:'reps',s:0,n:a,title:e.n+(sfx||''),d:'¡Comienza ya!\n'+e.tip+'\nToca ✓ Listo cuando termines.',say:`${a} ${e.n}. Comienza ya`}
+    :{t:'time',s:a,title:e.n+(sfx||''),d:'¡Comienza ya!\n'+e.tip,say:`${e.n}. ${a} segundos. Comienza ya`};
+  return [readyPh(e.n,e.k==='r'?'×'+a:fmtLong(a)),p];
+};
+const troteSeg=(min,d)=>{
+  const p={t:'time',s:min*60,title:`Trote ${min} min`,d:'¡Comienza ya!\n'+(d||'Ritmo constante y respiración profunda'),say:`Trote ${min} minutos. Comienza ya`};
+  return [readyPh('Trote',min+' min'),p];
+};
+const warmPh=()=>[{t:'warm',s:180,title:'Calentamiento',d:'Trote suave en el lugar, círculos de hombros, cadera y tronco'}];
+const coolPh=s=>[{t:'cool',s:s||120,title:'Enfriamiento',d:'Estira hombros, pecho, cuello y piernas'}];
+const circuit=(keys,R,L,g)=>{
+  const ph=[];
+  for(let r=0;r<R;r++)keys.forEach((k,j)=>{
+    ph.push(...exPh(k,amt(k,L,g),R>1?` · Vuelta ${r+1}/${R}`:''));
+    if(!(r===R-1&&j===keys.length-1))ph.push(restPh(j===keys.length-1?60:30));
+  });
+  return ph;
+};
+const est=(key,a)=>(EX[key].k==='r'?a*2.2:a)+35;
+const fitR=(keys,L,budget)=>{const t=keys.reduce((s,k)=>s+est(k,amt(k,L)),0);return Math.max(1,Math.min(5,Math.floor(budget/t)))};
+const boxPh=(count,w,pool,rs)=>{
+  const ph=[];
+  for(let i=0;i<count;i++){
+    ph.push(workPhase(i,count,w,shuffle(pool).slice(0,3),'Sombra / saco · '+INT[Math.min(3,Math.floor(i/count*3))]));
+    if(i<count-1)ph.push(restPh(rs||45));
+  }
+  return ph;
+};
+const phaseLine=p=>p.t==='work'
+  ?`<div class="item"><div><b>${esc(p.title)}</b> · ${fmt(p.s)}<div class="mut" style="white-space:pre-line">${esc(p.d)}</div></div></div>`
+  :`<div class="item"><div>${esc(p.title)}</div><div class="mut">${p.n?'×'+p.n:fmtLong(p.s)}</div></div>`;
+function parseEx(l){
+  const m=l.match(/^(.+?)\s*(?:x\s*(\d+)|(\d+)\s*(min|seg|s))$/i);if(!m)return null;
+  const name=m[1].trim();
+  if(m[2])return {t:'reps',s:0,n:+m[2],title:name,d:'¡Comienza ya!\nToca ✓ Listo cuando termines.',say:`${m[2]} ${name}. Comienza ya`};
+  const s=/^min/i.test(m[4])?+m[3]*60:+m[3];
+  return {t:'time',s,title:name,d:'¡Comienza ya!',say:`${name}. Comienza ya`};
+}
+function genAny(level,type,focus,min){
+  pendingArgs=[level,type,focus,min];
+  if(type==='box')return gen(level,focus,min);
+  const L=[0,.7,1,1.4][level],pool=COMBOS[level];
+  const tl={cardio:'Cardio',fuerza:'Fuerza',mixta:'Mixta'}[type];
+  let body=[];
+  if(type==='cardio'){
+    const tro=Math.max(5,Math.round(min*.45)),keys=['soga','jj','burp','mc','ss'];
+    body=[...troteSeg(tro),restPh(60),...circuit(keys,fitR(keys,L,min*60-300-tro*60),L)];
+  }else if(type==='fuerza'){
+    const keys=['flex','sent','abd','zanc','fondos','plank'];
+    body=circuit(keys,fitR(keys,L,min*60-300),L);
+  }else{
+    const nb=Math.max(2,Math.min(6,Math.floor(min*60*.45/165))),keys=['flex','sent','abd','burp'];
+    body=[...boxPh(nb,120,pool,45),restPh(60),...circuit(keys,fitR(keys,L,min*60-300-nb*165),L)];
+  }
+  return {id:uid(),name:`${tl} · ${LVL[level]} · ${min} min`,phases:[...warmPh(),...body,...coolPh()]};
+}
+/* reto de 30 días */
+const CH_NAMES=['Fuerza de tren superior','Cardio y trote','Piernas y core','Boxeo técnico','Circuito completo','Intervalos','Descanso activo'];
+const CH_LV={1:'Principiante',2:'Intermedio',3:'Profesional'};
+function chRoutine(level,day){
+  const L=[0,.6,1,1.5][level],g=1+(day-1)*.03,pool=COMBOS[level];
+  const R=Math.min(6,[0,2+Math.floor(day/12),3+Math.floor(day/10),3+Math.floor(day/8)][level]);
+  const tro=Math.round([0,5,8,10][level]+day*[0,.35,.45,.6][level]);
+  const bx=Math.min(8,2+Math.floor(day/8)+(level>1?1:0)),bw=level===1?120:180;
+  const wk=(day-1)%7,fin=day===30;
+  let kind=CH_NAMES[wk],body=[];
+  if(fin){kind='🏁 Prueba final';body=[...circuit(['flex','sent','abd','burp','soga'],R+1,L,g),restPh(60),...troteSeg(tro),restPh(60),...boxPh(bx,bw,pool,60)]}
+  else if(wk===0)body=[...circuit(['flex','fondos','abd','plank'],R,L,g),restPh(60),...boxPh(Math.max(1,bx-1),120,pool,45)];
+  else if(wk===1)body=[...troteSeg(tro),restPh(60),...circuit(['soga','jj','burp','mc'],Math.max(2,R-1),L,g)];
+  else if(wk===2)body=circuit(['sent','zanc','ss','pared','abd'],R,L,g);
+  else if(wk===3)body=[...boxPh(bx+1,bw,pool,60),restPh(60),...circuit(['plank','abd'],2,L,g)];
+  else if(wk===4)body=circuit(['flex','sent','burp','abd','zanc','mc'],R,L,g);
+  else if(wk===5)body=[...troteSeg(Math.max(5,Math.round(tro*.6))),restPh(60),...circuit(['soga','burp','ss'],R,L,g),restPh(60),...boxPh(2,120,pool,45)];
+  else body=[...troteSeg(10,'Ritmo muy suave: es día de recuperación')];
+  return {id:'ch'+level+'-'+day,name:`Reto día ${day} · ${kind}`,chDay:day,phases:[...warmPh(),...body,...coolPh(wk===6&&!fin?300:120)]};
+}
+const nextCh=()=>{for(let d=1;d<=30;d++)if(!ch.done.includes(d))return d;return 31};
+function chCard(){
+  if(!ch)return `<div class="card"><h3 style="margin-top:0">🏆 Reto de 30 días</h3><p class="mut">Cada día sube la dificultad y la cantidad de ejercicios (flexiones, sentadillas, trote, cuerda y boxeo) para fortalecer tu cuerpo. Elige tu nivel:</p><div class="row"><button data-act="chstart" data-id="1">Principiante</button><button data-act="chstart" data-id="2">Intermedio</button><button data-act="chstart" data-id="3">Profesional</button></div></div>`;
+  const nx=nextCh();
+  let g='';
+  for(let d=1;d<=30;d++){const c=ch.done.includes(d)?'done':d===nx?'cur':d>nx?'lock':'';g+=`<button class="dayb ${c}" data-act="chday" data-id="${d}">${c==='done'?'✓':d}</button>`}
+  return `<div class="card"><h3 style="margin-top:0">🏆 Reto 30 días · ${CH_LV[ch.level]}</h3><div class="bar"><i style="width:${ch.done.length/30*100}%"></i></div><div class="mut">${ch.done.length>=30?'🎉 ¡Reto completado!':`Día ${nx} de 30 · ${ch.done.length} completados`}</div><div class="days">${g}</div><button class="ghost" data-act="chreset">Reiniciar reto</button></div>`;
 }
 
 /* ---------- reproductor de rutina ---------- */
@@ -322,11 +462,14 @@ function speak(p){
 }
 function paint(){
   const p=P.ph[P.i];$('#player').className='on '+p.t;
-  $('#p_t').textContent=fmt(P.left);$('#p_h').textContent=p.title;$('#p_d').textContent=p.d;$('#p_n').textContent=`Fase ${P.i+1} de ${P.ph.length}`;
+  $('#p_t').textContent=p.n?'×'+p.n:fmt(P.left);$('#p_h').textContent=p.title;$('#p_d').textContent=p.d;$('#p_n').textContent=`Fase ${P.i+1} de ${P.ph.length}`;
+  $('#p_done').style.display=p.n?'block':'none';
+  const nx=p.t==='ready'?null:P.ph.slice(P.i+1).find(q=>q.t!=='ready'&&q.t!=='rest');
+  $('#p_next').textContent=nx?'Siguiente: '+nx.title+(nx.n?' ×'+nx.n:''):'';
 }
 async function playRoutine(rt){
   closeModal();
-  P={ph:rt.phases,i:0,left:rt.phases[0].s,last:Date.now(),paused:false,ls:null};
+  P={ph:rt.phases,i:0,left:rt.phases[0].s,last:Date.now(),paused:false,ls:null,chDay:rt.chDay};
   $('#p_v').checked=!!prof.voice;$('#p_pause').textContent='⏸ Pausa';
   paint();beep(800,300);speak(P.ph[0]);
   try{wl=await navigator.wakeLock.request('screen')}catch{}
@@ -337,10 +480,20 @@ function nextPhase(){
   beep(p.t==='work'?1000:500,400);navigator.vibrate&&navigator.vibrate(p.t==='work'?[300,100,300]:200);speak(p);
 }
 function quitPlayer(){P=null;$('#player').className='';try{wl&&wl.release()}catch{}wl=null;try{speechSynthesis.cancel()}catch{}}
-function finishRoutine(){beep(1200,600);quitPlayer();openModal('<h3>🔥 ¡Rutina completada!</h3><p class="mut">Buen trabajo. Recuerda hidratarte y registrar tu comida.</p><div class="row"><button data-act="closeModal">Cerrar</button></div>')}
+function finishRoutine(){
+  beep(1200,600);const d=P.chDay;quitPlayer();
+  let extra='';
+  if(d&&ch){
+    if(!ch.done.includes(d)){ch.done.push(d);save('bf_challenge',ch)}
+    extra=ch.done.length>=30?'<p>🏆 ¡Completaste el reto de 30 días!</p>':`<p>✅ Día ${d} del reto completado.</p>`;
+  }
+  openModal('<h3>🔥 ¡Rutina completada!</h3>'+extra+'<p class="mut">Buen trabajo. Recuerda hidratarte y registrar tu comida.</p><div class="row"><button data-act="closeModal">Cerrar</button></div>');
+  if(document.querySelector('#v-routines.on'))renderRoutines();
+}
 setInterval(()=>{
   if(!P||P.paused)return;
-  const n=Date.now();P.left-=(n-P.last)/1000;P.last=n;
+  const n=Date.now();if(P.ph[P.i].n){P.last=n;return}
+  P.left-=(n-P.last)/1000;P.last=n;
   const s=Math.ceil(P.left);if(s!==P.ls){P.ls=s;if(s<=3&&s>0)beep(660,120)}
   if(P.left<=0)nextPhase();else $('#p_t').textContent=fmt(P.left);
 },200);
@@ -359,17 +512,24 @@ function renderProf(){
   <label>Objetivo<select id="f_o"><option value="-400"${p.obj==='-400'?' selected':''}>Bajar grasa</option><option value="0"${p.obj==='0'?' selected':''}>Mantener</option><option value="300"${p.obj==='300'?' selected':''}>Subir masa</option></select></label>
   <button data-act="calc" style="width:100%">Calcular y aplicar</button>
   <p class="mut">Es una estimación (fórmula Mifflin-St Jeor), no reemplaza a un nutricionista.</p></div>
+  <div class="card">💧 Meta de agua diaria: <b id="wg"></b><div class="mut">Se calcula con tu peso y tu nivel de actividad.</div></div>
   <button class="ghost" data-act="export" style="width:100%">📤 Exportar mis datos (respaldo)</button>`;
+  updWater();
 }
 function saveProf(){
   prof.goal=+$('#f_goal').value||prof.goal;prof.w=+$('#f_w').value||'';prof.h=+$('#f_h').value||'';prof.age=+$('#f_a').value||'';
   prof.sex=$('#f_s').value;prof.act=+$('#f_act').value;prof.obj=$('#f_o').value;save('bf_prof',prof);
 }
-document.addEventListener('change',e=>{if(e.target.closest('#v-prof'))saveProf()});
+document.addEventListener('change',e=>{if(e.target.closest('#v-prof')){saveProf();updWater()}});
 
 /* ---------- acciones (delegación de clicks) ---------- */
 const acts={
   tab:id=>tab(id),
+  pdone:()=>{if(P)nextPhase()},
+  glass:id=>{const i=+id,gl=waterGoal().gl,n=Math.min(water[day]||0,gl);water[day]=(i===n-1)?i:i+1;save('bf_water',water);navigator.vibrate&&navigator.vibrate(15);renderToday()},
+  chstart:id=>{ch={level:+id,done:[]};save('bf_challenge',ch);renderRoutines()},
+  chday:id=>{const d=+id;if(d>nextCh())return;pending=chRoutine(ch.level,d);previewModal()},
+  chreset:()=>{if(confirm('¿Reiniciar el reto desde el día 1?')){ch=null;localStorage.removeItem('bf_challenge');renderRoutines()}},
   closeModal:()=>closeModal(),
   dprev:()=>{day=new Date(new Date(day+'T12:00').getTime()-864e5).toISOString().slice(0,10);renderToday()},
   dnext:()=>{day=new Date(new Date(day+'T12:00').getTime()+864e5).toISOString().slice(0,10);renderToday()},
@@ -379,7 +539,7 @@ const acts={
   newfood:id=>newFoodModal(id),
   gen:()=>genModal(),
   manual:()=>manualModal(),
-  regen:()=>{const[l,f,m]=pendingArgs;pending=gen(l,f,m);previewModal()},
+  regen:()=>{pending=genAny(...pendingArgs);previewModal()},
   saver:()=>{routines.unshift(pending);save('bf_routines',routines);closeModal();renderRoutines()},
   playp:()=>playRoutine(pending),
   playr:id=>{const rt=routines.find(x=>x.id===id);if(rt)playRoutine(rt)},
@@ -398,8 +558,7 @@ const acts={
   }
 };
 /* recordar los parámetros del generador para "Otra" */
-let pendingArgs=[2,'saco',30];
-const _gen=gen;gen=function(l,f,m){pendingArgs=[l,f,m];return _gen(l,f,m)};
+let pendingArgs=[2,'box','saco',30];
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const fn=acts[b.dataset.act];if(fn)fn(b.dataset.id,b);
